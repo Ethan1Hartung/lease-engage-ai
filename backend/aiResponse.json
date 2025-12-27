@@ -1,0 +1,31 @@
+lease-engage-ai/backend/utils/aiResponse.js
+import OpenAI from "openai";
+
+const client = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY,
+});
+
+export async function getAIResponse(text) {
+  const systemPrompt = `
+If you detect an objection (cost, timing, space, pets, etc.),
+return JSON like:
+{"objection":"rent too high","response":"We’re actually offering $1,500 off move-ins this week."}
+Otherwise return: {"objection":null,"response":null}
+`;
+
+  try {
+    const completion = await client.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: text },
+      ],
+      response_format: { type: "json_object" },
+    });
+
+    return JSON.parse(completion.choices[0].message.content);
+  } catch (err) {
+    console.error("AI error:", err);
+    return { objection: null, response: null };
+  }
+}

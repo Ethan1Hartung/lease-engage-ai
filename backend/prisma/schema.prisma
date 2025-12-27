@@ -1,0 +1,308 @@
+// LeaseEngageAI Prisma Schema
+// PostgreSQL database with full relational structure
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum KnowledgeItemType {
+  policy
+  sop
+  amenity
+  promo
+  objection_tip
+}
+
+enum Speaker {
+  agent
+  prospect
+  system
+}
+
+enum RecommendationStatus {
+  pending
+  applied
+  dismissed
+  expired
+}
+
+// ============================================================================
+// PROPERTIES
+// ============================================================================
+
+model Property {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  addressLine1 String  @map("address_line1")
+  city        String
+  state       String
+  zip         String
+  phone       String?
+  email       String?
+  timezone    String   @default("America/New_York")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  floorPlans         FloorPlan[]
+  knowledgeItems    KnowledgeItem[]
+  prospects         Prospect[]
+  calls             Call[]
+  objectionKnowledge ObjectionKnowledge[]
+
+  @@map("properties")
+  @@index([slug])
+}
+
+// ============================================================================
+// FLOOR PLANS
+// ============================================================================
+
+model FloorPlan {
+  id          String   @id @default(uuid())
+  propertyId  String   @map("property_id")
+  name        String
+  bedrooms    Int
+  bathrooms   Decimal  @db.Decimal(3, 1)
+  sqftMin     Int      @map("sqft_min")
+  sqftMax     Int      @map("sqft_max")
+  rentMin     Decimal  @map("rent_min") @db.Decimal(10, 2)
+  rentMax     Decimal  @map("rent_max") @db.Decimal(10, 2)
+  description String?  @db.Text
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("floor_plans")
+  @@index([propertyId])
+  @@index([isActive])
+}
+
+// ============================================================================
+// KNOWLEDGE ITEMS
+// ============================================================================
+
+model KnowledgeItem {
+  id          String            @id @default(uuid())
+  propertyId  String?           @map("property_id")
+  type        KnowledgeItemType
+  category    String?
+  title       String
+  shortBullet String?           @map("short_bullet") @db.Text
+  longPlaybook String?          @map("long_playbook") @db.Text
+  priority    Int               @default(0)
+  tags        Json?             @default("[]")
+  isActive    Boolean           @default(true) @map("is_active")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  // Relations
+  property           Property?            @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  objectionKnowledge ObjectionKnowledge[]
+  recommendations    Recommendation[]
+
+  @@map("knowledge_items")
+  @@index([propertyId])
+  @@index([type])
+  @@index([isActive])
+  @@index([priority])
+}
+
+// ============================================================================
+// OBJECTION TYPES
+// ============================================================================
+
+model ObjectionType {
+  id             String   @id @default(uuid())
+  code           String   @unique
+  name           String
+  description    String?  @db.Text
+  defaultPriority Int     @default(0) @map("default_priority")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  objectionKnowledge ObjectionKnowledge[]
+  detectedObjections DetectedObjection[]
+
+  @@map("objection_types")
+  @@index([code])
+}
+
+// ============================================================================
+// OBJECTION KNOWLEDGE (Junction Table)
+// ============================================================================
+
+model ObjectionKnowledge {
+  id              String   @id @default(uuid())
+  objectionTypeId String   @map("objection_type_id")
+  knowledgeItemId  String   @map("knowledge_item_id")
+  propertyId       String?  @map("property_id")
+  priorityOverride Int?     @map("priority_override")
+
+  // Relations
+  objectionType ObjectionType @relation(fields: [objectionTypeId], references: [id], onDelete: Cascade)
+  knowledgeItem KnowledgeItem @relation(fields: [knowledgeItemId], references: [id], onDelete: Cascade)
+  property      Property?      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("objection_knowledge")
+  @@index([objectionTypeId])
+  @@index([knowledgeItemId])
+  @@index([propertyId])
+  @@unique([objectionTypeId, knowledgeItemId, propertyId])
+}
+
+// ============================================================================
+// PROSPECTS
+// ============================================================================
+
+model Prospect {
+  id              String    @id @default(uuid())
+  propertyId      String    @map("property_id")
+  firstName       String    @map("first_name")
+  lastName        String    @map("last_name")
+  email           String?
+  phone           String?
+  preferredContact String?   @map("preferred_contact")
+  leadSource      String?   @map("lead_source")
+  moveInDate      DateTime? @map("move_in_date")
+  moveInFlex      String?   @map("move_in_flex") @db.Text
+  budgetMin       Decimal?  @map("budget_min") @db.Decimal(10, 2)
+  budgetMax       Decimal?  @map("budget_max") @db.Decimal(10, 2)
+  bedrooms        Int?
+  bathrooms       Decimal?  @db.Decimal(3, 1)
+  leaseTermMonths Int?      @map("lease_term_months")
+  petsInfo        String?   @map("pets_info") @db.Text
+  seriousness     Int?      @default(0)
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  calls    Call[]
+
+  @@map("prospects")
+  @@index([propertyId])
+  @@index([email])
+  @@index([phone])
+}
+
+// ============================================================================
+// CALLS
+// ============================================================================
+
+model Call {
+  id          String    @id @default(uuid())
+  propertyId  String    @map("property_id")
+  prospectId  String?   @map("prospect_id")
+  startedAt   DateTime  @map("started_at")
+  endedAt     DateTime? @map("ended_at")
+  channel     String?
+  recordingUrl String?  @map("recording_url") @db.Text
+  summary     String?   @db.Text
+  outcome     String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  property           Property            @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  prospect           Prospect?           @relation(fields: [prospectId], references: [id], onDelete: SetNull)
+  callTurns          CallTurn[]
+  detectedObjections DetectedObjection[]
+  recommendations    Recommendation[]
+
+  @@map("calls")
+  @@index([propertyId])
+  @@index([prospectId])
+  @@index([startedAt])
+}
+
+// ============================================================================
+// CALL TURNS
+// ============================================================================
+
+model CallTurn {
+  id        String   @id @default(uuid())
+  callId    String   @map("call_id")
+  speaker   Speaker
+  startedAt DateTime @map("started_at")
+  endedAt   DateTime? @map("ended_at")
+  text      String?  @db.Text
+
+  // Relations
+  call               Call                 @relation(fields: [callId], references: [id], onDelete: Cascade)
+  detectedObjections DetectedObjection[]
+
+  @@map("call_turns")
+  @@index([callId])
+  @@index([speaker])
+  @@index([startedAt])
+}
+
+// ============================================================================
+// DETECTED OBJECTIONS
+// ============================================================================
+
+model DetectedObjection {
+  id              String   @id @default(uuid())
+  callId          String   @map("call_id")
+  callTurnId      String?  @map("call_turn_id")
+  objectionTypeId String   @map("objection_type_id")
+  confidence      Decimal  @db.Decimal(5, 4)
+  rawText         String?  @map("raw_text") @db.Text
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  // Relations
+  call            Call                 @relation(fields: [callId], references: [id], onDelete: Cascade)
+  callTurn        CallTurn?            @relation(fields: [callTurnId], references: [id], onDelete: SetNull)
+  objectionType   ObjectionType        @relation(fields: [objectionTypeId], references: [id], onDelete: Cascade)
+  recommendations Recommendation[]
+
+  @@map("detected_objections")
+  @@index([callId])
+  @@index([callTurnId])
+  @@index([objectionTypeId])
+  @@index([createdAt])
+}
+
+// ============================================================================
+// RECOMMENDATIONS
+// ============================================================================
+
+model Recommendation {
+  id                  String              @id @default(uuid())
+  callId              String               @map("call_id")
+  detectedObjectionId String?              @map("detected_objection_id")
+  knowledgeItemId     String               @map("knowledge_item_id")
+  suggestionText      String               @map("suggestion_text") @db.Text
+  position            Int                  @default(0)
+  status              RecommendationStatus @default(pending)
+  createdAt           DateTime             @default(now()) @map("created_at")
+
+  // Relations
+  call              Call              @relation(fields: [callId], references: [id], onDelete: Cascade)
+  detectedObjection DetectedObjection? @relation(fields: [detectedObjectionId], references: [id], onDelete: SetNull)
+  knowledgeItem     KnowledgeItem     @relation(fields: [knowledgeItemId], references: [id], onDelete: Cascade)
+
+  @@map("recommendations")
+  @@index([callId])
+  @@index([detectedObjectionId])
+  @@index([knowledgeItemId])
+  @@index([status])
+  @@index([position])
+}
+

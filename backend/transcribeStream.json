@@ -1,0 +1,24 @@
+lease-engage-ai/backend/utils/transcribeStream.js
+import fetch from "node-fetch";
+
+export async function transcribeStream(audioChunk) {
+  const DEEPGRAM_API_KEY = process.env.DEEPGRAM_API_KEY;
+  if (!DEEPGRAM_API_KEY) return "(mock) hello, how much is rent?";
+
+  try {
+    const res = await fetch("https://api.deepgram.com/v1/listen?model=nova-2", {
+      method: "POST",
+      headers: {
+        "Authorization": `Token ${DEEPGRAM_API_KEY}`,
+        "Content-Type": "audio/webm",
+      },
+      body: audioChunk,
+    });
+
+    const data = await res.json();
+    return data.results?.channels?.[0]?.alternatives?.[0]?.transcript || "";
+  } catch (err) {
+    console.error("Transcription error:", err);
+    return "";
+  }
+}
